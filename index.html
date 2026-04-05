@@ -1,0 +1,2109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>InterviewIQ — AI Interview Coach</title>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #1a1a24;
+    --border: #2a2a38;
+    --accent: #7c6fff;
+    --accent2: #ff6b6b;
+    --accent3: #4ecdc4;
+    --text: #e8e8f0;
+    --muted: #6b6b80;
+    --success: #4ecdc4;
+    --warn: #ffd166;
+    --danger: #ff6b6b;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* NOISE TEXTURE */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* SCREENS */
+  .screen { display: none; position: relative; z-index: 1; }
+  .screen.active { display: block; }
+
+  /* ─── LANDING SCREEN ─── */
+  #screen-landing {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    text-align: center;
+  }
+
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 3.5rem;
+    letter-spacing: -2px;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent3) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 0.5rem;
+  }
+
+  .tagline {
+    font-size: 1.1rem;
+    color: var(--muted);
+    font-weight: 300;
+    margin-bottom: 3rem;
+    font-style: italic;
+  }
+
+  .feature-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    max-width: 700px;
+    margin-bottom: 3rem;
+  }
+
+  .feature-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.2rem;
+    text-align: left;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+
+  .feature-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+  }
+
+  .feature-icon { font-size: 1.5rem; margin-bottom: 0.5rem; }
+  .feature-title { font-family: 'Syne', sans-serif; font-size: 0.85rem; font-weight: 700; margin-bottom: 0.3rem; }
+  .feature-desc { font-size: 0.75rem; color: var(--muted); line-height: 1.5; }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), #5a4fff);
+    color: white;
+    border: none;
+    padding: 1rem 2.5rem;
+    border-radius: 50px;
+    font-size: 1rem;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+    letter-spacing: 0.5px;
+  }
+
+  .btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(124, 111, 255, 0.4);
+  }
+
+  .btn-secondary {
+    background: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 0.7rem 1.5rem;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-family: 'DM Sans', sans-serif;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  .btn-secondary:hover { border-color: var(--accent); background: var(--surface); }
+
+  /* ─── INTERVIEW SCREEN ─── */
+  #screen-interview {
+    min-height: 100vh;
+    padding: 1.5rem;
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    grid-template-rows: auto 1fr;
+    gap: 1rem;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  .top-bar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.8rem 1.2rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .top-logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 1.3rem;
+    background: linear-gradient(135deg, var(--accent), var(--accent3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .session-info {
+    display: flex;
+    gap: 1.5rem;
+    align-items: center;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+
+  .q-counter { color: var(--accent); font-weight: 500; }
+  .timer-display { color: var(--warn); }
+
+  /* MAIN PANEL */
+  .main-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  /* VIDEO CONTAINER */
+  .video-wrap {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    aspect-ratio: 16/9;
+  }
+
+  #webcam {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    display: block;
+  }
+
+  #overlay-canvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    transform: scaleX(-1);
+    pointer-events: none;
+  }
+
+  /* Live metric pills on video */
+  .live-pills {
+    position: absolute;
+    bottom: 1rem;
+    left: 1rem;
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .pill {
+    background: rgba(10, 10, 15, 0.85);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 0.3rem 0.8rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    backdrop-filter: blur(8px);
+  }
+
+  .pill-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s;
+  }
+
+  .pill-dot.good { background: var(--success); box-shadow: 0 0 6px var(--success); }
+  .pill-dot.ok { background: var(--warn); }
+  .pill-dot.bad { background: var(--danger); }
+
+  /* REC indicator */
+  .rec-indicator {
+    position: absolute;
+    top: 1rem; right: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: rgba(10,10,15,0.8);
+    border-radius: 20px;
+    padding: 0.3rem 0.7rem;
+    font-size: 0.75rem;
+    font-family: 'DM Mono', monospace;
+    backdrop-filter: blur(8px);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .rec-indicator.active { opacity: 1; }
+  .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); animation: pulse 1s infinite; }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* QUESTION PANEL */
+  .question-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 1.5rem;
+  }
+
+  .q-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    margin-bottom: 0.8rem;
+  }
+
+  .question-text {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.2rem;
+    font-weight: 600;
+    line-height: 1.5;
+    margin-bottom: 1.2rem;
+  }
+
+  .controls {
+    display: flex;
+    gap: 0.8rem;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .btn-record {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: var(--danger);
+    color: white;
+    border: none;
+    padding: 0.7rem 1.4rem;
+    border-radius: 8px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.2s;
+  }
+
+  .btn-record:hover { background: #e05555; transform: scale(1.02); }
+  .btn-record.recording { background: var(--surface2); border: 1px solid var(--danger); color: var(--danger); }
+
+  .btn-submit {
+    background: linear-gradient(135deg, var(--accent3), #2abfb7);
+    color: var(--bg);
+    border: none;
+    padding: 0.7rem 1.4rem;
+    border-radius: 8px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.2s;
+    opacity: 0.4;
+    pointer-events: none;
+  }
+
+  .btn-submit.ready { opacity: 1; pointer-events: auto; }
+  .btn-submit.ready:hover { transform: scale(1.02); }
+
+  /* TRANSCRIPT */
+  .transcript-box {
+    margin-top: 1rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem;
+    font-size: 0.85rem;
+    line-height: 1.6;
+    min-height: 60px;
+    max-height: 120px;
+    overflow-y: auto;
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  .transcript-box span { color: var(--text); font-style: normal; }
+  .filler-word { color: var(--warn); font-weight: 500; background: rgba(255,209,102,0.1); border-radius: 3px; padding: 0 2px; }
+
+  /* ─── RIGHT PANEL ─── */
+  .right-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .panel-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 1.2rem;
+  }
+
+  .panel-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--muted);
+    margin-bottom: 1rem;
+  }
+
+  /* LIVE METERS */
+  .meter-row {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    margin-bottom: 0.8rem;
+  }
+
+  .meter-label {
+    font-size: 0.78rem;
+    color: var(--muted);
+    width: 80px;
+    flex-shrink: 0;
+  }
+
+  .meter-bar-wrap {
+    flex: 1;
+    height: 6px;
+    background: var(--surface2);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .meter-bar {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.3s ease, background 0.3s;
+    background: var(--success);
+    width: 0%;
+  }
+
+  .meter-val {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    width: 32px;
+    text-align: right;
+    color: var(--text);
+  }
+
+  /* FILLER counter */
+  .filler-display {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .filler-count-big {
+    font-family: 'Syne', sans-serif;
+    font-size: 2.5rem;
+    font-weight: 800;
+    color: var(--warn);
+    line-height: 1;
+  }
+
+  .filler-label { font-size: 0.8rem; color: var(--muted); }
+
+  .filler-words-list {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    margin-top: 0.5rem;
+  }
+
+  .filler-tag {
+    background: rgba(255,209,102,0.1);
+    border: 1px solid rgba(255,209,102,0.3);
+    color: var(--warn);
+    border-radius: 4px;
+    padding: 0.15rem 0.5rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+  }
+
+  /* HISTORY */
+  .history-list { display: flex; flex-direction: column; gap: 0.6rem; }
+
+  .history-item {
+    background: var(--surface2);
+    border-radius: 8px;
+    padding: 0.7rem;
+    cursor: pointer;
+    transition: border-color 0.2s;
+    border: 1px solid transparent;
+  }
+
+  .history-item:hover { border-color: var(--accent); }
+
+  .history-q {
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-bottom: 0.4rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .history-score-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .score-badge {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 1.1rem;
+  }
+
+  .score-badge.high { color: var(--success); }
+  .score-badge.mid { color: var(--warn); }
+  .score-badge.low { color: var(--danger); }
+
+  /* ─── SCORECARD MODAL ─── */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(10,10,15,0.85);
+    backdrop-filter: blur(8px);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  }
+
+  .modal-overlay.active { display: flex; }
+
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 2rem;
+    max-width: 600px;
+    width: 100%;
+    max-height: 90vh;
+    overflow-y: auto;
+    position: relative;
+    animation: modalIn 0.3s ease;
+  }
+
+  @keyframes modalIn {
+    from { opacity: 0; transform: translateY(20px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .modal-close {
+    position: absolute;
+    top: 1rem; right: 1rem;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    transition: color 0.2s;
+  }
+
+  .modal-close:hover { color: var(--text); }
+
+  .modal-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.4rem;
+    font-weight: 800;
+    margin-bottom: 0.3rem;
+  }
+
+  .modal-q {
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-bottom: 1.5rem;
+    line-height: 1.5;
+  }
+
+  /* SCORE RING */
+  .score-ring-wrap {
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+  }
+
+  .score-ring {
+    position: relative;
+    width: 100px;
+    height: 100px;
+    flex-shrink: 0;
+  }
+
+  .score-ring svg { transform: rotate(-90deg); }
+
+  .score-ring-bg { fill: none; stroke: var(--surface2); stroke-width: 8; }
+  .score-ring-fill { fill: none; stroke-width: 8; stroke-linecap: round; transition: stroke-dashoffset 1s ease; }
+
+  .score-ring-text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+  }
+
+  .score-ring-num {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.5rem;
+    font-weight: 800;
+  }
+
+  .score-ring-label { font-size: 0.65rem; color: var(--muted); }
+
+  .sub-scores { flex: 1; display: flex; flex-direction: column; gap: 0.6rem; }
+
+  .sub-score-row {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  .sub-score-label { font-size: 0.8rem; color: var(--muted); width: 110px; }
+  .sub-score-bar-wrap { flex: 1; height: 5px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .sub-score-bar { height: 100%; border-radius: 3px; background: var(--accent); transition: width 0.8s ease; }
+  .sub-score-val { font-family: 'DM Mono', monospace; font-size: 0.78rem; width: 30px; text-align: right; }
+
+  /* STAR BREAKDOWN */
+  .star-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .star-item {
+    background: var(--surface2);
+    border-radius: 8px;
+    padding: 0.7rem;
+  }
+
+  .star-item-label {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 0.3rem;
+    color: var(--accent);
+  }
+
+  .star-item-val {
+    font-size: 0.82rem;
+    color: var(--text);
+  }
+
+  .star-badge {
+    display: inline-block;
+    padding: 0.1rem 0.4rem;
+    border-radius: 4px;
+    font-size: 0.68rem;
+    font-family: 'DM Mono', monospace;
+    margin-right: 0.3rem;
+  }
+
+  .star-badge.yes { background: rgba(78,205,196,0.15); color: var(--success); }
+  .star-badge.partial { background: rgba(255,209,102,0.15); color: var(--warn); }
+  .star-badge.no { background: rgba(255,107,107,0.15); color: var(--danger); }
+
+  /* FEEDBACK SECTIONS */
+  .feedback-section { margin-bottom: 1.2rem; }
+
+  .feedback-section-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 0.6rem;
+    color: var(--muted);
+  }
+
+  .feedback-text { font-size: 0.9rem; line-height: 1.7; color: var(--text); }
+
+  .list-items { display: flex; flex-direction: column; gap: 0.4rem; }
+
+  .list-item {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+
+  .list-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 0.45rem; flex-shrink: 0; }
+  .list-dot.green { background: var(--success); }
+  .list-dot.orange { background: var(--warn); }
+
+  /* BEHAVIORAL SUMMARY */
+  .behavioral-row {
+    display: flex;
+    gap: 0.8rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .behavior-chip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: var(--surface2);
+    border-radius: 10px;
+    padding: 0.7rem 1rem;
+    min-width: 80px;
+  }
+
+  .behavior-chip-val {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.3rem;
+    font-weight: 800;
+  }
+
+  .behavior-chip-label { font-size: 0.65rem; color: var(--muted); margin-top: 0.2rem; }
+
+  /* LOADING STATE */
+  .evaluating-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(10,10,15,0.9);
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .evaluating-overlay.active { display: flex; }
+
+  .spinner {
+    width: 48px; height: 48px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .eval-text { font-family: 'Syne', sans-serif; font-size: 1rem; color: var(--muted); }
+
+  /* ─── SESSION REPORT ─── */
+  #screen-report {
+    padding: 2rem;
+    max-width: 800px;
+    margin: 0 auto;
+  }
+
+  .report-header {
+    text-align: center;
+    margin-bottom: 3rem;
+  }
+
+  .report-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 2rem;
+    font-weight: 800;
+    margin-bottom: 0.5rem;
+  }
+
+  .report-subtitle { color: var(--muted); font-size: 0.9rem; }
+
+  .grade-display {
+    font-family: 'Syne', sans-serif;
+    font-size: 5rem;
+    font-weight: 800;
+    line-height: 1;
+    background: linear-gradient(135deg, var(--accent), var(--accent3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin: 1rem 0;
+  }
+
+  .report-cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+
+  .report-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.2rem;
+  }
+
+  .report-card-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 0.8rem;
+  }
+
+  .answers-table { width: 100%; border-collapse: collapse; }
+  .answers-table th, .answers-table td {
+    padding: 0.6rem 0.8rem;
+    text-align: left;
+    font-size: 0.82rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .answers-table th {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+  }
+
+  .btn-download {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: linear-gradient(135deg, var(--accent3), #2abfb7);
+    color: var(--bg);
+    border: none;
+    padding: 0.9rem 2rem;
+    border-radius: 8px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 0.9rem;
+    cursor: pointer;
+    margin-right: 0.8rem;
+    transition: transform 0.2s;
+  }
+
+  .btn-download:hover { transform: scale(1.02); }
+
+  /* ─── STATUS BAR ─── */
+  .status-bar {
+    position: fixed;
+    bottom: 1rem;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 50px;
+    padding: 0.5rem 1.2rem;
+    font-size: 0.78rem;
+    font-family: 'DM Mono', monospace;
+    color: var(--muted);
+    z-index: 10;
+    transition: all 0.3s;
+    display: none;
+  }
+
+  .status-bar.show { display: block; }
+  .status-bar.error { border-color: var(--danger); color: var(--danger); }
+  .status-bar.success { border-color: var(--success); color: var(--success); }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  @media (max-width: 900px) {
+    #screen-interview { grid-template-columns: 1fr; }
+    .feature-grid { grid-template-columns: 1fr 1fr; }
+    .report-cards { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════ LANDING ═══════════════════════════════ -->
+<div id="screen-landing" class="screen active">
+  <div class="logo">InterviewIQ</div>
+  <p class="tagline">AI-powered coaching — what you say, how you say it, how you look.</p>
+
+  <div class="feature-grid">
+    <div class="feature-card">
+      <div class="feature-icon">👁️</div>
+      <div class="feature-title">Eye Contact</div>
+      <div class="feature-desc">MediaPipe tracks gaze direction in real-time to measure camera engagement.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🧍</div>
+      <div class="feature-title">Posture</div>
+      <div class="feature-desc">Pose detection flags slouching and head position throughout your answer.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">😊</div>
+      <div class="feature-title">Expression</div>
+      <div class="feature-desc">Face mesh detects smile and confidence markers for expression scoring.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🎙️</div>
+      <div class="feature-title">Filler Words</div>
+      <div class="feature-desc">Live transcript catches every "um", "uh", "like", and "you know".</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">⭐</div>
+      <div class="feature-title">STAR Analysis</div>
+      <div class="feature-desc">Gemini AI scores Situation, Task, Action, Result structure in every answer.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">📊</div>
+      <div class="feature-title">Session Report</div>
+      <div class="feature-desc">Downloadable PDF scorecard with per-answer breakdown and coaching tips.</div>
+    </div>
+  </div>
+
+  <button class="btn-primary" onclick="startInterview()">Start Interview →</button>
+  <p style="margin-top:1rem; font-size:0.78rem; color:var(--muted);">Needs camera + microphone access</p>
+</div>
+
+<!-- ═══════════════════════════════ INTERVIEW ═══════════════════════════════ -->
+<div id="screen-interview" class="screen">
+
+  <!-- TOP BAR -->
+  <div class="top-bar">
+    <div class="top-logo">InterviewIQ</div>
+    <div class="session-info">
+      <span>Question <span class="q-counter" id="q-counter">1/10</span></span>
+      <span class="timer-display" id="answer-timer">00:00</span>
+      <button class="btn-secondary" onclick="endSession()">End Session →</button>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main-panel">
+
+    <!-- VIDEO -->
+    <div class="video-wrap">
+      <video id="webcam" autoplay playsinline muted></video>
+      <canvas id="overlay-canvas"></canvas>
+
+      <div class="rec-indicator" id="rec-indicator">
+        <div class="rec-dot"></div>
+        <span>REC</span>
+      </div>
+
+      <div class="live-pills">
+        <div class="pill">
+          <div class="pill-dot" id="dot-eye"></div>
+          <span id="pill-eye">Eye: —</span>
+        </div>
+        <div class="pill">
+          <div class="pill-dot" id="dot-pose"></div>
+          <span id="pill-pose">Posture: —</span>
+        </div>
+        <div class="pill">
+          <div class="pill-dot" id="dot-smile"></div>
+          <span id="pill-smile">Smile: —</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- QUESTION + CONTROLS -->
+    <div class="question-panel">
+      <div class="q-label">Question <span id="q-num">1</span></div>
+      <div class="question-text" id="question-text">Loading questions…</div>
+      <div class="controls">
+        <button class="btn-record" id="btn-record" onclick="toggleRecording()">
+          <span id="btn-record-icon">⏺</span>
+          <span id="btn-record-text">Start Answer</span>
+        </button>
+        <button class="btn-submit" id="btn-submit" onclick="submitAnswer()">
+          Submit & Evaluate →
+        </button>
+        <button class="btn-secondary" onclick="skipQuestion()">Skip</button>
+      </div>
+
+      <!-- LIVE TRANSCRIPT -->
+      <div class="transcript-box" id="transcript-box">
+        <span>Your answer will appear here as you speak…</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+
+    <!-- LIVE METRICS -->
+    <div class="panel-card">
+      <div class="panel-title">Live Metrics</div>
+
+      <div class="meter-row">
+        <div class="meter-label">Eye Contact</div>
+        <div class="meter-bar-wrap"><div class="meter-bar" id="bar-eye"></div></div>
+        <div class="meter-val" id="val-eye">—</div>
+      </div>
+      <div class="meter-row">
+        <div class="meter-label">Posture</div>
+        <div class="meter-bar-wrap"><div class="meter-bar" id="bar-pose"></div></div>
+        <div class="meter-val" id="val-pose">—</div>
+      </div>
+      <div class="meter-row">
+        <div class="meter-label">Smile</div>
+        <div class="meter-bar-wrap"><div class="meter-bar" id="bar-smile"></div></div>
+        <div class="meter-val" id="val-smile">—</div>
+      </div>
+    </div>
+
+    <!-- FILLER WORDS -->
+    <div class="panel-card">
+      <div class="panel-title">Filler Words</div>
+      <div class="filler-display">
+        <div class="filler-count-big" id="filler-count">0</div>
+        <div class="filler-label">this answer</div>
+      </div>
+      <div class="filler-words-list" id="filler-list"></div>
+    </div>
+
+    <!-- ANSWER HISTORY -->
+    <div class="panel-card" style="flex:1; overflow-y:auto;">
+      <div class="panel-title">Answered</div>
+      <div class="history-list" id="history-list">
+        <div style="font-size:0.78rem; color:var(--muted);">No answers yet.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ SCORECARD MODAL ═══════════════════════════════ -->
+<div class="modal-overlay" id="modal-scorecard">
+  <div class="modal">
+    <button class="modal-close" onclick="closeScorecard()">✕</button>
+    <div class="modal-title">Answer Scorecard</div>
+    <div class="modal-q" id="modal-q"></div>
+
+    <div class="score-ring-wrap">
+      <div class="score-ring">
+        <svg viewBox="0 0 100 100" width="100" height="100">
+          <circle class="score-ring-bg" cx="50" cy="50" r="42"/>
+          <circle class="score-ring-fill" id="ring-fill" cx="50" cy="50" r="42"
+            stroke-dasharray="264" stroke-dashoffset="264" stroke="var(--accent)"/>
+        </svg>
+        <div class="score-ring-text">
+          <div class="score-ring-num" id="ring-num">—</div>
+          <div class="score-ring-label">Overall</div>
+        </div>
+      </div>
+
+      <div class="sub-scores">
+        <div class="sub-score-row">
+          <div class="sub-score-label">STAR Structure</div>
+          <div class="sub-score-bar-wrap"><div class="sub-score-bar" id="bar-star" style="width:0%"></div></div>
+          <div class="sub-score-val" id="val-star">—</div>
+        </div>
+        <div class="sub-score-row">
+          <div class="sub-score-label">Relevance</div>
+          <div class="sub-score-bar-wrap"><div class="sub-score-bar" id="bar-rel" style="width:0%"></div></div>
+          <div class="sub-score-val" id="val-rel">—</div>
+        </div>
+        <div class="sub-score-row">
+          <div class="sub-score-label">Depth</div>
+          <div class="sub-score-bar-wrap"><div class="sub-score-bar" id="bar-depth" style="width:0%"></div></div>
+          <div class="sub-score-val" id="val-depth">—</div>
+        </div>
+        <div class="sub-score-row">
+          <div class="sub-score-label">Communication</div>
+          <div class="sub-score-bar-wrap"><div class="sub-score-bar" id="bar-comm" style="width:0%"></div></div>
+          <div class="sub-score-val" id="val-comm">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BEHAVIORAL -->
+    <div class="feedback-section">
+      <div class="feedback-section-title">Behavioral</div>
+      <div class="behavioral-row">
+        <div class="behavior-chip">
+          <div class="behavior-chip-val" id="chip-eye">—</div>
+          <div class="behavior-chip-label">Eye Contact</div>
+        </div>
+        <div class="behavior-chip">
+          <div class="behavior-chip-val" id="chip-pose">—</div>
+          <div class="behavior-chip-label">Posture</div>
+        </div>
+        <div class="behavior-chip">
+          <div class="behavior-chip-val" id="chip-smile">—</div>
+          <div class="behavior-chip-label">Smile</div>
+        </div>
+        <div class="behavior-chip">
+          <div class="behavior-chip-val" id="chip-filler">—</div>
+          <div class="behavior-chip-label">Fillers</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STAR BREAKDOWN -->
+    <div class="feedback-section">
+      <div class="feedback-section-title">STAR Method Breakdown</div>
+      <div class="star-grid" id="star-grid"></div>
+    </div>
+
+    <!-- FEEDBACK -->
+    <div class="feedback-section">
+      <div class="feedback-section-title">Overall Feedback</div>
+      <div class="feedback-text" id="feedback-text"></div>
+    </div>
+
+    <div class="feedback-section">
+      <div class="feedback-section-title">✅ Strengths</div>
+      <div class="list-items" id="strengths-list"></div>
+    </div>
+
+    <div class="feedback-section">
+      <div class="feedback-section-title">🔧 To Improve</div>
+      <div class="list-items" id="improvements-list"></div>
+    </div>
+
+    <div style="display:flex; gap:0.8rem; margin-top:1.5rem; flex-wrap:wrap;">
+      <button class="btn-primary" onclick="nextQuestion()">Next Question →</button>
+      <button class="btn-secondary" onclick="closeScorecard()">Review Later</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ SESSION REPORT ═══════════════════════════════ -->
+<div id="screen-report" class="screen">
+  <div class="report-header">
+    <div class="report-title">Session Report</div>
+    <div class="report-subtitle" id="report-date"></div>
+    <div class="grade-display" id="report-grade">—</div>
+    <div style="font-size:0.9rem; color:var(--muted); margin-bottom:1.5rem;" id="report-summary-text"></div>
+  </div>
+
+  <div class="report-cards">
+    <div class="report-card">
+      <div class="report-card-title">Top Strengths</div>
+      <div class="list-items" id="report-strengths"></div>
+    </div>
+    <div class="report-card">
+      <div class="report-card-title">Focus Areas</div>
+      <div class="list-items" id="report-focus"></div>
+    </div>
+    <div class="report-card" style="grid-column: 1/-1;">
+      <div class="report-card-title">Action Tip</div>
+      <div style="font-size:0.9rem; line-height:1.7; color:var(--text);" id="report-tip"></div>
+    </div>
+  </div>
+
+  <div class="panel-card" style="margin-bottom:2rem;">
+    <div class="panel-title">Per-Answer Breakdown</div>
+    <table class="answers-table" id="answers-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Question</th>
+          <th>STAR</th>
+          <th>Relevance</th>
+          <th>Depth</th>
+          <th>Comm.</th>
+          <th>Overall</th>
+        </tr>
+      </thead>
+      <tbody id="answers-tbody"></tbody>
+    </table>
+  </div>
+
+  <div>
+    <button class="btn-download" onclick="downloadReport()">⬇ Download PDF Report</button>
+    <button class="btn-secondary" onclick="startNew()">Start New Session</button>
+  </div>
+</div>
+
+<!-- EVALUATING OVERLAY -->
+<div class="evaluating-overlay" id="eval-overlay">
+  <div class="spinner"></div>
+  <div class="eval-text">Evaluating your answer…</div>
+</div>
+
+<!-- STATUS BAR -->
+<div class="status-bar" id="status-bar"></div>
+
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script>
+// ══════════════════════════════════════════════════════════════════
+//  CONFIG — change this to your Render backend URL after deploying
+// ══════════════════════════════════════════════════════════════════
+const API_BASE = "http://localhost:8000";   // ← replace with Render URL after deploy
+
+// ══════════════════════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════════════════════
+let questions = [];
+let currentQIndex = 0;
+let isRecording = false;
+let answerStartTime = null;
+let timerInterval = null;
+let sessionAnswers = [];    // all submitted + scored answers
+
+// Behavioral accumulators (reset per answer)
+let eyeFrames = [], postureFrames = [], smileFrames = [];
+let fillerCount = 0;
+let fillerInstances = {};
+
+// MediaPipe
+let faceMesh = null, pose = null, mpCamera = null;
+let lastFaceResults = null, lastPoseResults = null;
+
+// Speech Recognition
+let recognition = null;
+let fullTranscript = "";
+let interimTranscript = "";
+
+// Current scored result (for modal)
+let currentResult = null;
+
+// ══════════════════════════════════════════════════════════════════
+//  SCREEN MANAGEMENT
+// ══════════════════════════════════════════════════════════════════
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  START INTERVIEW
+// ══════════════════════════════════════════════════════════════════
+async function startInterview() {
+  showStatus("Starting up…");
+  try {
+    await initCamera();
+    await initMediaPipe();
+    initSpeechRecognition();
+    await loadQuestions();
+    showScreen('screen-interview');
+    displayQuestion();
+    showStatus("Ready! Press 'Start Answer' to begin.", 'success');
+  } catch (err) {
+    showStatus("Error: " + err.message, 'error');
+    console.error(err);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  CAMERA
+// ══════════════════════════════════════════════════════════════════
+async function initCamera() {
+  const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+  const video = document.getElementById('webcam');
+  video.srcObject = stream;
+  await new Promise(res => video.onloadedmetadata = res);
+
+  const canvas = document.getElementById('overlay-canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  MEDIAPIPE
+// ══════════════════════════════════════════════════════════════════
+async function initMediaPipe() {
+  const video = document.getElementById('webcam');
+
+  // Face Mesh
+  faceMesh = new FaceMesh({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}` });
+  faceMesh.setOptions({ maxNumFaces: 1, refineLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+  faceMesh.onResults(onFaceResults);
+
+  // Pose
+  pose = new Pose({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${f}` });
+  pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+  pose.onResults(onPoseResults);
+
+  // Camera loop
+  mpCamera = new Camera(video, {
+    onFrame: async () => {
+      await faceMesh.send({ image: video });
+      await pose.send({ image: video });
+    },
+    width: 640, height: 480
+  });
+  await mpCamera.start();
+}
+
+// ─── FACE RESULTS ───
+function onFaceResults(results) {
+  const canvas = document.getElementById('overlay-canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  if (!results.multiFaceLandmarks || results.multiFaceLandmarks.length === 0) return;
+
+  const lm = results.multiFaceLandmarks[0];
+
+  // Eye contact: look at distance between iris center and eye corners
+  // Left iris center ~468, right ~473 (refined landmarks)
+  // Eye corners: left outer=33, left inner=133, right inner=362, right outer=263
+  const leftIris = lm[468];
+  const rightIris = lm[473];
+  const leftOuter = lm[33];
+  const leftInner = lm[133];
+  const rightInner = lm[362];
+  const rightOuter = lm[263];
+
+  let eyeScore = 100;
+  if (leftIris && rightIris) {
+    // How centered is iris within eye horizontally?
+    const leftEyeWidth = Math.abs(leftOuter.x - leftInner.x);
+    const rightEyeWidth = Math.abs(rightInner.x - rightOuter.x);
+    const leftOffset = Math.abs(leftIris.x - (leftOuter.x + leftInner.x) / 2) / (leftEyeWidth + 0.001);
+    const rightOffset = Math.abs(rightIris.x - (rightInner.x + rightOuter.x) / 2) / (rightEyeWidth + 0.001);
+    const avgOffset = (leftOffset + rightOffset) / 2;
+    eyeScore = Math.max(0, Math.min(100, (1 - avgOffset * 5) * 100));
+  }
+
+  // Smile: mouth corners (61, 291) vs center (13)
+  const upperLip = lm[13];
+  const leftCorner = lm[61];
+  const rightCorner = lm[291];
+  let smileScore = 0;
+  if (upperLip && leftCorner && rightCorner) {
+    const mouthWidth = Math.abs(rightCorner.x - leftCorner.x);
+    const cornerLift = ((leftCorner.y + rightCorner.y) / 2 - upperLip.y);
+    // Negative cornerLift = corners above center = smile
+    const smileRaw = Math.max(0, -cornerLift / (mouthWidth + 0.001));
+    smileScore = Math.min(100, smileRaw * 600);
+  }
+
+  // Draw face mesh dots (subtle)
+  ctx.fillStyle = 'rgba(124,111,255,0.3)';
+  for (const pt of lm) {
+    ctx.beginPath();
+    ctx.arc(pt.x * canvas.width, pt.y * canvas.height, 1, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+
+  updateMetrics(eyeScore, null, smileScore);
+
+  if (isRecording) {
+    eyeFrames.push(eyeScore);
+    smileFrames.push(smileScore);
+  }
+}
+
+// ─── POSE RESULTS ───
+function onPoseResults(results) {
+  if (!results.poseLandmarks) return;
+  const lm = results.poseLandmarks;
+
+  // Posture: shoulders level + head upright
+  const leftShoulder = lm[11];
+  const rightShoulder = lm[12];
+  const nose = lm[0];
+
+  let postureScore = 100;
+  if (leftShoulder && rightShoulder && nose) {
+    // Shoulder tilt
+    const shoulderDiff = Math.abs(leftShoulder.y - rightShoulder.y);
+    const shoulderPenalty = Math.min(50, shoulderDiff * 300);
+
+    // Head forward/drop: nose Y vs mid-shoulder Y
+    const midShoulderY = (leftShoulder.y + rightShoulder.y) / 2;
+    const headDrop = nose.y - (midShoulderY - 0.12);
+    const headPenalty = Math.max(0, Math.min(50, headDrop * 200));
+
+    postureScore = Math.max(0, 100 - shoulderPenalty - headPenalty);
+  }
+
+  updateMetrics(null, postureScore, null);
+
+  if (isRecording) {
+    postureFrames.push(postureScore);
+  }
+}
+
+// ─── UPDATE UI METRICS ───
+let _eye = 0, _pose = 0, _smile = 0;
+function updateMetrics(eye, postureSc, smile) {
+  if (eye !== null) _eye = eye;
+  if (postureSc !== null) _pose = postureSc;
+  if (smile !== null) _smile = smile;
+
+  const setMeter = (id, barId, valId, dotId, pillId, pillLabel, val) => {
+    const pct = Math.round(val);
+    document.getElementById(barId).style.width = pct + '%';
+    document.getElementById(barId).style.background = pct > 70 ? 'var(--success)' : pct > 40 ? 'var(--warn)' : 'var(--danger)';
+    document.getElementById(valId).textContent = pct;
+    document.getElementById(dotId).className = 'pill-dot ' + (pct > 70 ? 'good' : pct > 40 ? 'ok' : 'bad');
+    document.getElementById(pillId).textContent = `${pillLabel}: ${pct}`;
+  };
+
+  setMeter(null, 'bar-eye', 'val-eye', 'dot-eye', 'pill-eye', 'Eye', _eye);
+  setMeter(null, 'bar-pose', 'val-pose', 'dot-pose', 'pill-pose', 'Posture', _pose);
+  setMeter(null, 'bar-smile', 'val-smile', 'dot-smile', 'pill-smile', 'Smile', _smile);
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  SPEECH RECOGNITION
+// ══════════════════════════════════════════════════════════════════
+const FILLERS = ['um', 'uh', 'like', 'you know', 'basically', 'literally', 'actually', 'so', 'right'];
+
+function initSpeechRecognition() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { showStatus("Speech recognition not supported. Use Chrome.", 'error'); return; }
+
+  recognition = new SR();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = 'en-US';
+
+  recognition.onresult = (event) => {
+    let interim = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const t = event.results[i][0].transcript;
+      if (event.results[i].isFinal) {
+        fullTranscript += t + ' ';
+        countFillers(t);
+      } else {
+        interim = t;
+      }
+    }
+    interimTranscript = interim;
+    updateTranscriptUI();
+  };
+
+  recognition.onerror = (e) => {
+    if (e.error !== 'no-speech') showStatus('Speech error: ' + e.error, 'error');
+  };
+}
+
+function countFillers(text) {
+  const lower = text.toLowerCase();
+  FILLERS.forEach(filler => {
+    const regex = new RegExp('\\b' + filler + '\\b', 'gi');
+    const matches = lower.match(regex);
+    if (matches) {
+      fillerCount += matches.length;
+      fillerInstances[filler] = (fillerInstances[filler] || 0) + matches.length;
+    }
+  });
+  document.getElementById('filler-count').textContent = fillerCount;
+
+  const list = document.getElementById('filler-list');
+  list.innerHTML = Object.entries(fillerInstances).map(([w, c]) =>
+    `<span class="filler-tag">"${w}" ×${c}</span>`
+  ).join('');
+}
+
+function highlightFillers(text) {
+  let result = text;
+  FILLERS.forEach(filler => {
+    const regex = new RegExp(`\\b(${filler})\\b`, 'gi');
+    result = result.replace(regex, '<span class="filler-word">$1</span>');
+  });
+  return result;
+}
+
+function updateTranscriptUI() {
+  const box = document.getElementById('transcript-box');
+  const combined = fullTranscript + interimTranscript;
+  if (combined.trim()) {
+    box.innerHTML = '<span>' + highlightFillers(combined) + '</span>';
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  QUESTIONS
+// ══════════════════════════════════════════════════════════════════
+async function loadQuestions() {
+  try {
+    const res = await fetch(`${API_BASE}/questions`);
+    const data = await res.json();
+    questions = data.questions;
+  } catch (err) {
+    // fallback questions
+    questions = [
+      "Tell me about yourself and your background.",
+      "Describe a challenging project you worked on. What was your role and outcome?",
+      "Tell me about a time you worked under pressure or a tight deadline.",
+      "How do you handle disagreements with teammates?",
+      "Describe a situation where you had to learn something new quickly.",
+      "Tell me about a time you failed. What did you learn?",
+      "What is your most significant technical achievement?",
+      "How do you prioritize tasks when everything seems urgent?",
+      "Where do you see yourself in 5 years?",
+      "Why are you interested in this role?"
+    ];
+    showStatus("Using offline questions (backend not connected)", 'error');
+  }
+}
+
+function displayQuestion() {
+  document.getElementById('question-text').textContent = questions[currentQIndex] || "No more questions.";
+  document.getElementById('q-num').textContent = currentQIndex + 1;
+  document.getElementById('q-counter').textContent = `${currentQIndex + 1}/${questions.length}`;
+}
+
+function skipQuestion() {
+  if (isRecording) stopRecording();
+  resetAnswerState();
+  if (currentQIndex < questions.length - 1) {
+    currentQIndex++;
+    displayQuestion();
+  } else {
+    endSession();
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  RECORDING
+// ══════════════════════════════════════════════════════════════════
+function toggleRecording() {
+  if (isRecording) {
+    stopRecording();
+  } else {
+    startRecording();
+  }
+}
+
+function startRecording() {
+  isRecording = true;
+  answerStartTime = Date.now();
+  eyeFrames = []; postureFrames = []; smileFrames = [];
+  fillerCount = 0; fillerInstances = {};
+  fullTranscript = ''; interimTranscript = '';
+
+  document.getElementById('filler-count').textContent = '0';
+  document.getElementById('filler-list').innerHTML = '';
+  document.getElementById('transcript-box').innerHTML = '<span>Listening…</span>';
+
+  document.getElementById('btn-record').classList.add('recording');
+  document.getElementById('btn-record-icon').textContent = '⏹';
+  document.getElementById('btn-record-text').textContent = 'Stop';
+  document.getElementById('rec-indicator').classList.add('active');
+
+  if (recognition) recognition.start();
+
+  // Timer
+  timerInterval = setInterval(() => {
+    const elapsed = Math.floor((Date.now() - answerStartTime) / 1000);
+    const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
+    const s = String(elapsed % 60).padStart(2, '0');
+    document.getElementById('answer-timer').textContent = `${m}:${s}`;
+  }, 1000);
+}
+
+function stopRecording() {
+  isRecording = false;
+  if (recognition) { try { recognition.stop(); } catch(e){} }
+  clearInterval(timerInterval);
+
+  document.getElementById('btn-record').classList.remove('recording');
+  document.getElementById('btn-record-icon').textContent = '⏺';
+  document.getElementById('btn-record-text').textContent = 'Re-record';
+  document.getElementById('rec-indicator').classList.remove('active');
+  document.getElementById('btn-submit').classList.add('ready');
+}
+
+function resetAnswerState() {
+  stopRecording();
+  document.getElementById('btn-submit').classList.remove('ready');
+  document.getElementById('answer-timer').textContent = '00:00';
+  document.getElementById('transcript-box').innerHTML = '<span>Your answer will appear here as you speak…</span>';
+  document.getElementById('filler-count').textContent = '0';
+  document.getElementById('filler-list').innerHTML = '';
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  SUBMIT & EVALUATE
+// ══════════════════════════════════════════════════════════════════
+async function submitAnswer() {
+  if (!fullTranscript.trim()) {
+    showStatus("No speech detected. Try again.", 'error');
+    return;
+  }
+
+  const duration = Math.floor((Date.now() - answerStartTime) / 1000);
+  const avgEye = avg(eyeFrames);
+  const avgPose = avg(postureFrames);
+  const avgSmile = avg(smileFrames);
+
+  document.getElementById('eval-overlay').classList.add('active');
+
+  try {
+    const res = await fetch(`${API_BASE}/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        question: questions[currentQIndex],
+        answer: fullTranscript.trim(),
+        filler_count: fillerCount,
+        avg_eye_contact: avgEye,
+        avg_posture: avgPose,
+        avg_smile: avgSmile,
+        duration_seconds: duration
+      })
+    });
+
+    if (!res.ok) throw new Error(`API error: ${res.status}`);
+    const result = await res.json();
+
+    currentResult = {
+      ...result,
+      question: questions[currentQIndex],
+      transcript: fullTranscript.trim(),
+      avg_eye: avgEye, avg_pose: avgPose, avg_smile: avgSmile,
+      filler_count: fillerCount,
+      qIndex: currentQIndex
+    };
+
+    sessionAnswers.push(currentResult);
+    addToHistory(currentResult);
+    showScorecard(currentResult);
+
+  } catch (err) {
+    showStatus("Evaluation failed: " + err.message, 'error');
+    console.error(err);
+  } finally {
+    document.getElementById('eval-overlay').classList.remove('active');
+  }
+}
+
+function avg(arr) {
+  if (!arr.length) return 50;
+  return arr.reduce((a, b) => a + b, 0) / arr.length;
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  SCORECARD MODAL
+// ══════════════════════════════════════════════════════════════════
+function showScorecard(result) {
+  document.getElementById('modal-q').textContent = result.question;
+
+  // Ring
+  const overall = result.overall_score;
+  const circumference = 2 * Math.PI * 42;
+  const offset = circumference * (1 - overall / 100);
+  const ring = document.getElementById('ring-fill');
+  ring.style.strokeDashoffset = circumference;
+  ring.style.stroke = overall > 70 ? 'var(--success)' : overall > 40 ? 'var(--warn)' : 'var(--danger)';
+  setTimeout(() => { ring.style.strokeDashoffset = offset; }, 50);
+  document.getElementById('ring-num').textContent = overall;
+
+  // Sub scores
+  const pairs = [
+    ['bar-star', 'val-star', result.star_score],
+    ['bar-rel', 'val-rel', result.relevance_score],
+    ['bar-depth', 'val-depth', result.depth_score],
+    ['bar-comm', 'val-comm', result.communication_score]
+  ];
+  pairs.forEach(([bar, val, score]) => {
+    setTimeout(() => { document.getElementById(bar).style.width = score + '%'; }, 100);
+    document.getElementById(val).textContent = score;
+  });
+
+  // Behavioral chips
+  document.getElementById('chip-eye').textContent = Math.round(result.avg_eye) + '%';
+  document.getElementById('chip-pose').textContent = Math.round(result.avg_pose) + '%';
+  document.getElementById('chip-smile').textContent = Math.round(result.avg_smile) + '%';
+  document.getElementById('chip-filler').textContent = result.filler_count;
+
+  // STAR grid
+  const sb = result.star_breakdown || {};
+  const starKeys = ['situation', 'task', 'action', 'result'];
+  document.getElementById('star-grid').innerHTML = starKeys.map(k => {
+    const val = sb[k] || '—';
+    const cls = val.toLowerCase().includes('yes') ? 'yes' : val.toLowerCase().includes('partial') ? 'partial' : 'no';
+    return `<div class="star-item">
+      <div class="star-item-label">${k}</div>
+      <div class="star-item-val"><span class="star-badge ${cls}">${val}</span></div>
+    </div>`;
+  }).join('');
+
+  // Feedback
+  document.getElementById('feedback-text').textContent = result.feedback || '';
+
+  const renderList = (id, items, dotClass) => {
+    document.getElementById(id).innerHTML = (items || []).map(s =>
+      `<div class="list-item"><div class="list-dot ${dotClass}"></div><div>${s}</div></div>`
+    ).join('');
+  };
+  renderList('strengths-list', result.strengths, 'green');
+  renderList('improvements-list', result.improvements, 'orange');
+
+  document.getElementById('modal-scorecard').classList.add('active');
+}
+
+function closeScorecard() {
+  document.getElementById('modal-scorecard').classList.remove('active');
+}
+
+function nextQuestion() {
+  closeScorecard();
+  resetAnswerState();
+  if (currentQIndex < questions.length - 1) {
+    currentQIndex++;
+    displayQuestion();
+  } else {
+    endSession();
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  HISTORY
+// ══════════════════════════════════════════════════════════════════
+function addToHistory(result) {
+  const list = document.getElementById('history-list');
+  if (list.children[0]?.style.color) list.innerHTML = '';  // clear placeholder
+
+  const score = result.overall_score;
+  const cls = score > 70 ? 'high' : score > 40 ? 'mid' : 'low';
+  const item = document.createElement('div');
+  item.className = 'history-item';
+  item.innerHTML = `
+    <div class="history-q">${result.question}</div>
+    <div class="history-score-row">
+      <span class="score-badge ${cls}">${score}</span>
+      <span style="font-size:0.72rem; color:var(--muted); font-family:'DM Mono',monospace;">Overall</span>
+    </div>`;
+  item.onclick = () => showScorecard(result);
+  list.prepend(item);
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  END SESSION / REPORT
+// ══════════════════════════════════════════════════════════════════
+async function endSession() {
+  if (sessionAnswers.length === 0) {
+    showStatus("No answers to report yet.", 'error');
+    return;
+  }
+
+  document.getElementById('eval-overlay').classList.add('active');
+  document.getElementById('eval-overlay').querySelector('.eval-text').textContent = 'Generating session report…';
+
+  try {
+    const res = await fetch(`${API_BASE}/session-summary`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sessionAnswers.map(a => ({
+        question: a.question,
+        overall_score: a.overall_score,
+        star_score: a.star_score,
+        relevance_score: a.relevance_score,
+        depth_score: a.depth_score,
+        communication_score: a.communication_score,
+        filler_count: a.filler_count,
+        avg_eye: a.avg_eye,
+        avg_pose: a.avg_pose
+      })))
+    });
+
+    const summary = await res.json();
+    buildReport(summary);
+    showScreen('screen-report');
+
+  } catch (err) {
+    buildReport({ overall_grade: '?', summary: 'Could not generate AI summary.', top_strengths: [], focus_areas: [], action_tip: '' });
+    showScreen('screen-report');
+  } finally {
+    document.getElementById('eval-overlay').classList.remove('active');
+    document.getElementById('eval-overlay').querySelector('.eval-text').textContent = 'Evaluating your answer…';
+  }
+}
+
+function buildReport(summary) {
+  document.getElementById('report-date').textContent = new Date().toLocaleString();
+  document.getElementById('report-grade').textContent = summary.overall_grade || '?';
+  document.getElementById('report-summary-text').textContent = summary.summary || '';
+
+  const renderList = (id, items, dotClass) => {
+    document.getElementById(id).innerHTML = (items || []).map(s =>
+      `<div class="list-item"><div class="list-dot ${dotClass}"></div><div>${s}</div></div>`
+    ).join('');
+  };
+  renderList('report-strengths', summary.top_strengths, 'green');
+  renderList('report-focus', summary.focus_areas, 'orange');
+  document.getElementById('report-tip').textContent = summary.action_tip || '';
+
+  const tbody = document.getElementById('answers-tbody');
+  tbody.innerHTML = sessionAnswers.map((a, i) => `
+    <tr>
+      <td style="color:var(--muted)">${i+1}</td>
+      <td style="max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">${a.question}</td>
+      <td>${a.star_score}</td>
+      <td>${a.relevance_score}</td>
+      <td>${a.depth_score}</td>
+      <td>${a.communication_score}</td>
+      <td style="font-family:'Syne',sans-serif; font-weight:800; color:${a.overall_score > 70 ? 'var(--success)' : a.overall_score > 40 ? 'var(--warn)' : 'var(--danger)'}">${a.overall_score}</td>
+    </tr>
+  `).join('');
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  PDF DOWNLOAD (jsPDF + autoTable)
+// ══════════════════════════════════════════════════════════════════
+function downloadReport() {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const PW = 210, PH = 297;
+  const MARGIN = 14;
+  const CW = PW - MARGIN * 2;
+
+  // ── Color palette ──
+  const C = {
+    bg:       [10,  10,  20],
+    accent:   [99,  179, 237],   // blue
+    green:    [72,  187, 120],
+    orange:   [237, 137, 54],
+    red:      [252, 129, 74],
+    white:    [255, 255, 255],
+    muted:    [160, 160, 180],
+    card:     [20,  20,  40],
+    headBg:   [15,  15,  30],
+  };
+
+  // ── Helpers ──
+  const rgb  = c => ({ r: c[0], g: c[1], b: c[2] });
+  const setF = c => doc.setFillColor(...c);
+  const setT = c => doc.setTextColor(...c);
+  const setD = c => doc.setDrawColor(...c);
+
+  function scoreColor(v) {
+    if (v >= 75) return C.green;
+    if (v >= 50) return C.orange;
+    return C.red;
+  }
+
+  function gradeColor(g) {
+    if (['A+','A','A-'].includes(g)) return C.green;
+    if (['B+','B','B-'].includes(g)) return C.orange;
+    return C.red;
+  }
+
+  function wrapText(text, x, y, maxW, lineH, maxY) {
+    const lines = doc.splitTextToSize(String(text || ''), maxW);
+    for (const line of lines) {
+      if (y > maxY) { doc.addPage(); fillPageBg(); y = MARGIN + 10; }
+      doc.text(line, x, y);
+      y += lineH;
+    }
+    return y;
+  }
+
+  function fillPageBg() {
+    setF(C.bg); doc.rect(0, 0, PW, PH, 'F');
+  }
+
+  function addPageIfNeeded(y, needed = 20) {
+    if (y + needed > PH - MARGIN) { doc.addPage(); fillPageBg(); return MARGIN + 10; }
+    return y;
+  }
+
+  // ════════════════════════════════════
+  //  PAGE 1 — COVER
+  // ════════════════════════════════════
+  fillPageBg();
+
+  // Top accent bar
+  setF(C.accent); doc.rect(0, 0, PW, 2, 'F');
+
+  // Logo / title block
+  setF(C.card); doc.roundedRect(MARGIN, 24, CW, 52, 3, 3, 'F');
+  setD(C.accent); doc.setLineWidth(0.4); doc.roundedRect(MARGIN, 24, CW, 52, 3, 3, 'S');
+
+  setT(C.accent); doc.setFont('helvetica', 'bold'); doc.setFontSize(28);
+  doc.text('InterviewIQ', MARGIN + CW / 2, 46, { align: 'center' });
+
+  setT(C.muted); doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+  doc.text('AI-Powered Interview Performance Report', MARGIN + CW / 2, 55, { align: 'center' });
+
+  setT(C.white); doc.setFontSize(8.5);
+  doc.text(`Generated: ${new Date().toLocaleString()}`, MARGIN + CW / 2, 65, { align: 'center' });
+
+  // Grade badge
+  const grade = document.getElementById('report-grade').textContent || '?';
+  const gColor = gradeColor(grade);
+  setF(gColor); doc.circle(PW / 2, 108, 18, 'F');
+  setT(C.white); doc.setFont('helvetica', 'bold'); doc.setFontSize(24);
+  doc.text(grade, PW / 2, 114, { align: 'center' });
+  setT(C.muted); doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+  doc.text('OVERALL GRADE', PW / 2, 131, { align: 'center' });
+
+  // Summary text
+  const summaryText = document.getElementById('report-summary-text').textContent || '';
+  setF(C.card); doc.roundedRect(MARGIN, 140, CW, 42, 3, 3, 'F');
+  setT(C.accent); doc.setFont('helvetica', 'bold'); doc.setFontSize(8);
+  doc.text('SESSION SUMMARY', MARGIN + 6, 150);
+  setT(C.white); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+  const sumLines = doc.splitTextToSize(summaryText, CW - 12);
+  doc.text(sumLines.slice(0, 4), MARGIN + 6, 158);
+
+  // Behavioral snapshot row
+  if (sessionAnswers.length > 0) {
+    const avgEye  = sessionAnswers.reduce((s, a) => s + (a.avg_eye  || 0), 0) / sessionAnswers.length;
+    const avgPose = sessionAnswers.reduce((s, a) => s + (a.avg_pose || 0), 0) / sessionAnswers.length;
+    const avgSmile= sessionAnswers.reduce((s, a) => s + (a.avg_smile|| 0), 0) / sessionAnswers.length;
+    const totalFillers = sessionAnswers.reduce((s, a) => s + (a.filler_count || 0), 0);
+
+    const metrics = [
+      { label: 'Eye Contact',  value: `${Math.round(avgEye)}%`,    color: scoreColor(avgEye) },
+      { label: 'Posture',      value: `${Math.round(avgPose)}%`,   color: scoreColor(avgPose) },
+      { label: 'Smile',        value: `${Math.round(avgSmile)}%`,  color: scoreColor(avgSmile) },
+      { label: 'Filler Words', value: String(totalFillers),        color: totalFillers <= 5 ? C.green : totalFillers <= 15 ? C.orange : C.red },
+    ];
+
+    const bW = CW / 4;
+    metrics.forEach((m, i) => {
+      const bx = MARGIN + i * bW;
+      setF(C.card); doc.roundedRect(bx + 1, 192, bW - 2, 28, 2, 2, 'F');
+      setT(m.color); doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
+      doc.text(m.value, bx + bW / 2, 206, { align: 'center' });
+      setT(C.muted); doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5);
+      doc.text(m.label, bx + bW / 2, 214, { align: 'center' });
+    });
+  }
+
+  // Strengths & Focus Areas
+  const strengths = Array.from(document.querySelectorAll('#report-strengths .list-item')).map(el => el.textContent.replace(/^[✓✗→]\s*/, ''));
+  const focusAreas = Array.from(document.querySelectorAll('#report-focus .list-item')).map(el => el.textContent.replace(/^[✓✗→]\s*/, ''));
+
+  let y = 232;
+  const halfW = (CW - 6) / 2;
+
+  setF(C.card); doc.roundedRect(MARGIN, y, halfW, 40, 2, 2, 'F');
+  setT(C.green); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5);
+  doc.text('TOP STRENGTHS', MARGIN + 5, y + 9);
+  setT(C.white); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5);
+  strengths.slice(0, 4).forEach((s, i) => {
+    doc.text(`• ${s}`, MARGIN + 5, y + 17 + i * 6);
+  });
+
+  const fx = MARGIN + halfW + 6;
+  setF(C.card); doc.roundedRect(fx, y, halfW, 40, 2, 2, 'F');
+  setT(C.orange); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5);
+  doc.text('FOCUS AREAS', fx + 5, y + 9);
+  setT(C.white); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5);
+  focusAreas.slice(0, 4).forEach((s, i) => {
+    doc.text(`• ${s}`, fx + 5, y + 17 + i * 6);
+  });
+
+  // Action tip
+  const tip = document.getElementById('report-tip').textContent || '';
+  y = 278;
+  setF([30, 60, 30]); doc.roundedRect(MARGIN, y, CW, 12, 2, 2, 'F');
+  setT(C.green); doc.setFont('helvetica', 'bold'); doc.setFontSize(7);
+  doc.text('ACTION TIP  ', MARGIN + 5, y + 7.5);
+  const tipX = MARGIN + 5 + doc.getTextWidth('ACTION TIP  ');
+  setT(C.white); doc.setFont('helvetica', 'normal');
+  const tipLine = doc.splitTextToSize(tip, CW - 15)[0];
+  doc.text(tipLine, tipX, y + 7.5);
+
+  // Bottom accent
+  setF(C.accent); doc.rect(0, PH - 2, PW, 2, 'F');
+
+  // ════════════════════════════════════
+  //  PAGE 2 — PER-ANSWER BREAKDOWN
+  // ════════════════════════════════════
+  if (sessionAnswers.length > 0) {
+    doc.addPage(); fillPageBg();
+    setF(C.accent); doc.rect(0, 0, PW, 2, 'F');
+
+    setT(C.accent); doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
+    doc.text('Per-Answer Breakdown', MARGIN, 18);
+    setT(C.muted); doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+    doc.text(`${sessionAnswers.length} question${sessionAnswers.length > 1 ? 's' : ''} answered`, MARGIN, 25);
+
+    // Summary table
+    const tableHead = [['#', 'Question', 'STAR', 'Rel.', 'Depth', 'Comm.', 'Overall', 'Eye%', 'Pose%', 'Fillers']];
+    const tableBody = sessionAnswers.map((a, i) => [
+      String(i + 1),
+      (a.question || '').substring(0, 45) + ((a.question || '').length > 45 ? '…' : ''),
+      String(a.star_score ?? '—'),
+      String(a.relevance_score ?? '—'),
+      String(a.depth_score ?? '—'),
+      String(a.communication_score ?? '—'),
+      String(a.overall_score ?? '—'),
+      `${Math.round(a.avg_eye ?? 0)}`,
+      `${Math.round(a.avg_pose ?? 0)}`,
+      String(a.filler_count ?? 0),
+    ]);
+
+    doc.autoTable({
+      head: tableHead,
+      body: tableBody,
+      startY: 30,
+      margin: { left: MARGIN, right: MARGIN },
+      styles: {
+        fontSize: 7, cellPadding: 2.5,
+        fillColor: C.card, textColor: C.white, lineColor: [40, 40, 60], lineWidth: 0.2,
+        font: 'helvetica',
+      },
+      headStyles: { fillColor: C.accent, textColor: C.bg, fontStyle: 'bold', fontSize: 7 },
+      alternateRowStyles: { fillColor: [15, 15, 35] },
+      columnStyles: {
+        0: { cellWidth: 8 },
+        1: { cellWidth: 52 },
+        2: { cellWidth: 12 },
+        3: { cellWidth: 12 },
+        4: { cellWidth: 12 },
+        5: { cellWidth: 12 },
+        6: { cellWidth: 14 },
+        7: { cellWidth: 11 },
+        8: { cellWidth: 11 },
+        9: { cellWidth: 13 },
+      },
+      didParseCell: (data) => {
+        if (data.section === 'body' && [2,3,4,5,6].includes(data.column.index)) {
+          const v = parseInt(data.cell.raw);
+          if (!isNaN(v)) {
+            const col = scoreColor(v);
+            data.cell.styles.textColor = col;
+            data.cell.styles.fontStyle = 'bold';
+          }
+        }
+      },
+      theme: 'grid',
+    });
+
+    // ── Per-question detail cards ──
+    let cy = doc.lastAutoTable.finalY + 10;
+
+    sessionAnswers.forEach((a, i) => {
+      const cardH = 58;
+      cy = addPageIfNeeded(cy, cardH + 6);
+
+      setF(C.card); doc.roundedRect(MARGIN, cy, CW, cardH, 2, 2, 'F');
+      setD(C.accent); doc.setLineWidth(0.3); doc.roundedRect(MARGIN, cy, CW, cardH, 2, 2, 'S');
+
+      // Q number badge
+      setF(C.accent); doc.circle(MARGIN + 7, cy + 7, 5, 'F');
+      setT(C.bg); doc.setFont('helvetica', 'bold'); doc.setFontSize(7);
+      doc.text(String(i + 1), MARGIN + 7, cy + 9.2, { align: 'center' });
+
+      // Question text
+      setT(C.white); doc.setFont('helvetica', 'bold'); doc.setFontSize(8);
+      const qLines = doc.splitTextToSize(a.question || '', CW - 22);
+      doc.text(qLines[0], MARGIN + 15, cy + 8);
+
+      // Score pills row
+      const scores = [
+        { label: 'STAR',     val: a.star_score },
+        { label: 'Rel.',     val: a.relevance_score },
+        { label: 'Depth',    val: a.depth_score },
+        { label: 'Comm.',    val: a.communication_score },
+        { label: 'Overall',  val: a.overall_score },
+      ];
+      const pillW = 30, pillX0 = MARGIN + 4;
+      scores.forEach((s, pi) => {
+        const px = pillX0 + pi * (pillW + 2);
+        const col = scoreColor(s.val ?? 0);
+        setF(col.map(v => Math.round(v * 0.25)));
+        doc.roundedRect(px, cy + 14, pillW, 8, 1, 1, 'F');
+        setT(col); doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5);
+        doc.text(`${s.label}: ${s.val ?? '—'}`, px + pillW / 2, cy + 19.5, { align: 'center' });
+      });
+
+      // Behavioral row
+      const beh = [
+        { label: `Eye ${Math.round(a.avg_eye ?? 0)}%`,  col: scoreColor(a.avg_eye ?? 0) },
+        { label: `Pose ${Math.round(a.avg_pose ?? 0)}%`, col: scoreColor(a.avg_pose ?? 0) },
+        { label: `Smile ${Math.round(a.avg_smile ?? 0)}%`, col: scoreColor(a.avg_smile ?? 0) },
+        { label: `Fillers: ${a.filler_count ?? 0}`, col: (a.filler_count ?? 0) <= 5 ? C.green : (a.filler_count ?? 0) <= 15 ? C.orange : C.red },
+      ];
+      beh.forEach((b, bi) => {
+        setT(b.col); doc.setFont('helvetica', 'normal'); doc.setFontSize(7);
+        doc.text(b.label, MARGIN + 4 + bi * 44, cy + 29);
+      });
+
+      // Transcript snippet
+      const transcript = (a.transcript || 'No transcript recorded.').substring(0, 200);
+      setT(C.muted); doc.setFont('helvetica', 'italic'); doc.setFontSize(6.5);
+      const tLines = doc.splitTextToSize(`"${transcript}${transcript.length >= 200 ? '…' : ''}"`, CW - 8);
+      doc.text(tLines.slice(0, 2), MARGIN + 4, cy + 36);
+
+      // Feedback
+      const feedback = (a.feedback || '').substring(0, 180);
+      setT(C.white); doc.setFont('helvetica', 'normal'); doc.setFontSize(7);
+      const fLines = doc.splitTextToSize(feedback, CW - 8);
+      doc.text(fLines.slice(0, 2), MARGIN + 4, cy + 46);
+
+      cy += cardH + 5;
+    });
+
+    // Footer on last page
+    setF(C.accent); doc.rect(0, PH - 2, PW, 2, 'F');
+    setT(C.muted); doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5);
+    doc.text('InterviewIQ — AI Interview Coach', PW / 2, PH - 6, { align: 'center' });
+  }
+
+  // ── Save ──
+  const dateStr = new Date().toISOString().slice(0, 10);
+  doc.save(`InterviewIQ_Report_${dateStr}.pdf`);
+  showStatus('PDF report downloaded!', 'success');
+}
+
+function startNew() {
+  currentQIndex = 0;
+  sessionAnswers = [];
+  document.getElementById('history-list').innerHTML = '<div style="font-size:0.78rem; color:var(--muted);">No answers yet.</div>';
+  resetAnswerState();
+  displayQuestion();
+  showScreen('screen-interview');
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  STATUS BAR
+// ══════════════════════════════════════════════════════════════════
+let statusTimeout;
+function showStatus(msg, type = '') {
+  const bar = document.getElementById('status-bar');
+  bar.textContent = msg;
+  bar.className = 'status-bar show' + (type ? ' ' + type : '');
+  clearTimeout(statusTimeout);
+  statusTimeout = setTimeout(() => bar.classList.remove('show'), 4000);
+}
+</script>
+</body>
+</html>
